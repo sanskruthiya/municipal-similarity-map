@@ -39,7 +39,7 @@ if __name__ == "__main__":
 
     pos = {c: i for i, c in enumerate(Xw.index)}
     nbs = {v: g.sort_values("rank") for v, g in nb.groupby("variant")}
-    lists = {v: g.groupby("id")[["nb", "dist"]].apply(lambda d: [[pos[n], round(float(x), 3)] for n, x in zip(d.nb, d.dist)]).to_dict()
+    lists = {v: g.groupby("id")[["nb", "dist"]].apply(lambda d: [[pos[n], round(float(x), 4)] for n, x in zip(d.nb, d.dist)]).to_dict()
              for v, g in nbs.items()}
 
     def r(v, nd=4):
