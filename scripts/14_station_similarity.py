@@ -76,11 +76,15 @@ def load():
 
 
 def space(st, M):
-    """Z は参考の指標も含めて標準化・補完し（表示用）、距離の空間 Xw は重み 0 の参考指標を落とす。"""
+    """距離の空間 Xw は重みのある指標だけで標準化・補完する（参考の指標が補完元の駅選びに効かないように）。
+    表示用の Z では、参考の指標だけを全指標から補完した値で埋める。"""
     keys = [m["key"] for m in M]
     w = pd.Series({m["key"]: m["w"] for m in M})
-    Xw, Z, mask = build_space(st[keys], M, weighting=w)
-    return Xw.loc[:, w > 0], Z, mask
+    wk = [k for k in keys if w[k] > 0]
+    Xw, Zw, mw = build_space(st[wk], [m for m in M if m["key"] in wk], weighting=w[wk])
+    _, Z, mask = build_space(st[keys], M, weighting=w)
+    Z[wk], mask[wk] = Zw, mw
+    return Xw, Z, mask
 
 
 if __name__ == "__main__":
