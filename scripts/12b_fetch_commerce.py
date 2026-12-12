@@ -1,6 +1,6 @@
 """駅圏の栄え方・用途地域の指標に使うデータの取得。
 - 令和3年経済センサス-活動調査 500mメッシュ（e-Stat 統計GIS, JGD2011）
-  T001163: 産業（中分類）別事業所数及び従業者数、T001164: 産業（小分類）別事業所数及び従業者数
+  T001163: 産業（中分類）別事業所数及び従業者数
 - 国土数値情報 用途地域 A29-19（2019年、都道府県別）
 """
 import os, sys, concurrent.futures as cf
@@ -18,7 +18,7 @@ if __name__ == "__main__":
     os.makedirs(os.path.join(RAW, "ksj", "A29"), exist_ok=True)
     jobs = [(f"{fetch.KSJ}/A29/A29-19/A29-19_{i:02d}_GML.zip", os.path.join(RAW, "ksj", "A29", f"A29-19_{i:02d}_GML.zip"))
             for i in range(1, 48)]
-    for sid in ("T001163", "T001164"):
+    for sid in ("T001163",):
         for m in meshes:
             jobs.append((f"https://www.e-stat.go.jp/gis/statmap-search/data?statsId={sid}&code={m}&downloadType=2",
                          os.path.join(RAW, "econ", f"{sid}_{m}.zip")))

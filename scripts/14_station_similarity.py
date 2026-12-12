@@ -1,4 +1,6 @@
-"""駅圏の類似度: 指標の変換 → ロバスト標準化 → KNN補完 → 分野重み（市区町村版と同じ build_space）→ 重み付きユークリッド距離の Top10。
+"""駅圏の類似度: 指標の変換 → ロバスト標準化 → KNN補完（市区町村版と同じ build_space）→ ブロック重み → 重み付きユークリッド距離の Top10。
+重みは「住民の特徴」「土地利用・用途地域」「駅前の栄え方」の 3 ブロックに 4:3:3 で配分する（BLOCKS）。
+乗降客数・路線数・病院数などの駅・施設の指標は参考として表示するだけで、距離には使わない（重み 0）。
 既定の Top10 は 2km 以内の駅を除く（隣の駅どうしは駅圏が重なり、似ていて当然なため）。除かない Top10 も残す。
 """
 import json, os
@@ -26,7 +28,23 @@ PER_RING = [  # key, label, group, transform
     ("road", "道路・鉄道の割合", "土地利用", "none"),
     ("other", "公園・学校などその他の用地の割合", "土地利用", "none"),
 ]
-STATION = [
+COMMERCE = [  # key, label, group, transform, ring（"a" は輪に分けない駅の周り全体の指標）
+    ("retail", "小売業の従業者密度(人/km²)", "栄え方", "log1p", ("r0", "r1")),
+    ("food", "飲食・宿泊業の従業者密度(人/km²)", "栄え方", "log1p", ("r0", "r1")),
+    ("zcom", "商業系用途地域の割合", "用途地域", "none", ("r0", "r1")),
+    ("zlowres", "低層住居専用地域の割合", "用途地域", "none", ("r1", "r2")),
+    ("znone", "用途地域の指定がない割合", "用途地域", "none", ("r2",)),
+]
+AREA = [
+    ("jobs_ratio_1km", "1km以内の従業者数÷住民数", "栄え方", "log"),
+    ("zind_2km", "2km以内の工業系用途地域の割合", "用途地域", "none"),
+]
+AREA_LABEL = "駅の周り（1km・2km以内）"
+# ブロックの取り分 → ブロック内の分野（比）→ 分野内の指標（均等）。重みの二乗の合計がブロックの取り分になる
+BLOCKS = {"住民の特徴": (0.4, {"人口密度": 1, "年齢": 1, "世帯": 1, "外国人": 0.5}),
+          "土地利用・用途地域": (0.3, {"土地利用": 1, "用途地域": 1}),
+          "駅前の栄え方": (0.3, {"栄え方": 1})}
+STATION = [  # 参考（距離には使わない）
     ("pax", "乗降客数(人/日, 2022)", "駅・交通", "log1p"),
     ("n_lines", "乗り入れ路線数", "駅・交通", "log"),
     ("nearest_station_km", "隣の駅までの距離(km)", "駅・交通", "log"),
@@ -37,18 +55,39 @@ STATION = [
 
 
 def meta():
-    m = [dict(key=k, label=l, group=g, transform=t) for k, l, g, t in STATION]
+    m = [dict(key=k, label=l, group=g, transform=t, ref=True) for k, l, g, t in STATION]
     for r, rl in RINGS.items():
         m += [dict(key=f"{r}_{k}", label=f"{rl}: {l}", group=g, transform=t, ring=r) for k, l, g, t in PER_RING]
+        m += [dict(key=f"{r}_{k}", label=f"{rl}: {l}", group=g, transform=t, ring=r) for k, l, g, t, rs in COMMERCE if r in rs]
+    m += [dict(key=k, label=l, group=g, transform=t, ring="a") for k, l, g, t in AREA]
+    size = pd.Series([x["group"] for x in m if not x.get("ref")]).value_counts()
+    for x in m:
+        x["w"] = 0.0
+        for b, (share, groups) in BLOCKS.items():
+            if x["group"] in groups and not x.get("ref"):
+                x["w"] = round(float(np.sqrt(share * groups[x["group"]] / sum(groups.values()) / size[x["group"]])), 6)
+                x["block"] = b
     return m
 
 
-if __name__ == "__main__":
+def load():
     st = pd.read_csv(os.path.join(PROC, "station_features.csv"), dtype={"id": str, "muni_code": str}).set_index("id")
-    M = meta()
+    return st.join(pd.read_csv(os.path.join(PROC, "station_commerce.csv"), dtype={"id": str}).set_index("id"))
+
+
+def space(st, M):
+    """Z は参考の指標も含めて標準化・補完し（表示用）、距離の空間 Xw は重み 0 の参考指標を落とす。"""
     keys = [m["key"] for m in M]
-    Xw, Z, mask = build_space(st[keys], M)
-    print("features", len(keys), "stations", len(Xw))
+    w = pd.Series({m["key"]: m["w"] for m in M})
+    Xw, Z, mask = build_space(st[keys], M, weighting=w)
+    return Xw.loc[:, w > 0], Z, mask
+
+
+if __name__ == "__main__":
+    st = load()
+    M = meta()
+    Xw, Z, mask = space(st, M)
+    print("features", len(M), "weighted", Xw.shape[1], "stations", len(Xw))
     print("missing share", round(float(mask.to_numpy().mean()), 4))
 
     X = Xw.to_numpy()

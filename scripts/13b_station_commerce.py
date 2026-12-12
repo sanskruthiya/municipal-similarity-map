@@ -1,6 +1,6 @@
 """駅圏の栄え方と用途地域の指標を作る（13_station_features.py と同じ駅・同じ 3 つの輪）。
 
-- 栄え方: 令和3年経済センサス-活動調査 500mメッシュ（T001163 中分類, T001164 小分類）。
+- 栄え方: 令和3年経済センサス-活動調査 500mメッシュ（T001163 産業中分類別の事業所数・従業者数）。
   500m メッシュは駅前の輪より粗いので、1 メッシュを 100m 間隔の 25 点に等分して輪に割り当てる（メッシュ内で一様と仮定）。
 - 用途地域: 国土数値情報 A29-19。土地利用細分メッシュ（100m）の陸域セルの中心が、どの用途地域に入るかで集計する。
   用途地域がないセル（都市計画区域外・白地など）は「指定なし」として数える。
@@ -22,9 +22,8 @@ ECON = {  # key: (統計表, 見出しの先頭, 事業所数=0 / 従業者数=1
     "emp": ("T001163", ["Ａ～Ｓ全産業"], 1),
     "retail": ("T001163", ["　Ｉ56", "　Ｉ57", "　Ｉ58", "　Ｉ59", "　Ｉ60"], 1),
     "food": ("T001163", ["　Ｍ75", "　Ｍ76", "　Ｍ77"], 1),
-    "bigstore": ("T001164", ["　Ｉ561"], 0),
 }
-ZONES = ["com", "lowres", "ind", "zoned", "far_sum", "far_n", "cells"]
+ZONES = ["com", "lowres", "ind", "zoned", "cells"]
 
 
 def read_econ(path):
@@ -84,15 +83,13 @@ def load_zoning():
         with zipfile.ZipFile(z) as zf:
             shps = [n for n in zf.namelist() if n.endswith(".shp")]
         for s in shps:
-            g = gpd.read_file(f"zip://{z}!{s}", encoding="cp932", columns=["A29_005", "A29_007"])
+            g = gpd.read_file(f"zip://{z}!{s}", encoding="cp932", columns=["A29_005"])
             frames.append(g.to_crs(4326) if g.crs is not None else g.set_crs(4326))
     g = gpd.GeoDataFrame(pd.concat(frames, ignore_index=True), crs=4326)
     n = g["A29_005"].fillna("")
     g["zone"] = np.select([n.str.contains("商業"), n.str.contains("低層住居専用|田園住居"), n.str.contains("工業")],
                           ["com", "lowres", "ind"], "res")
-    far = pd.to_numeric(g["A29_007"], errors="coerce")
-    g["far"] = far.where(far < 9999)  # 9999 は不明
-    return g[["zone", "far", "geometry"]]
+    return g[["zone", "geometry"]]
 
 
 def zoning(rings, nst, zg):
@@ -112,7 +109,7 @@ def zoning(rings, nst, zg):
         j = gpd.sjoin(pts, zg, how="left", predicate="within")
         j = j[~j.index.duplicated()].sort_index()
         z = j["zone"].to_numpy()
-        cell = np.column_stack([z == "com", z == "lowres", z == "ind", pd.notna(z), j["far"].fillna(0).to_numpy(), j["far"].notna(), np.ones(len(z))]).astype(float)
+        cell = np.column_stack([z == "com", z == "lowres", z == "ind", pd.notna(z), np.ones(len(z))]).astype(float)
         np.add.at(agg, (S, R), cell[inv])
     return agg
 
@@ -130,7 +127,6 @@ if __name__ == "__main__":
         km2 = st[f"{r}_land_km2"].where(st[f"{r}_land_km2"] > 0)
         out[f"{r}_retail"] = e["retail"][r] / km2
         out[f"{r}_food"] = e["food"][r] / km2
-    out["bigstore_1km"] = e["bigstore"]["r0"] + e["bigstore"]["r1"]
     pop1 = st["r0_pop"] + st["r1_pop"]
     out["jobs_ratio_1km"] = ((e["emp"]["r0"] + e["emp"]["r1"]) / pop1.where(pop1 >= 100)).clip(upper=1000)
     for k in ekeys:
@@ -145,6 +141,5 @@ if __name__ == "__main__":
     out["r2_zlowres"] = z["lowres"]["r2"] / cells["r2"]
     out["zind_2km"] = z["ind"].sum(1) / cells.sum(1, min_count=1)
     out["r2_znone"] = 1 - z["zoned"]["r2"] / cells["r2"]
-    out["r0_far"] = z["far_sum"]["r0"] / z["far_n"]["r0"].where(z["far_n"]["r0"] > 0)
     out.to_csv(OUT)
     print(out.describe().T.round(3).to_string())

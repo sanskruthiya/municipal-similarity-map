@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>駅圏 統計類似色マップ</title>
-<meta name="description" content="全国の駅の周り（駅前500m・徒歩圏1km・周辺2km）の人口・世帯・土地利用などの統計を比べ、似ている駅ほど近い色で表示する地図です。">
+<meta name="description" content="全国の駅の周り（駅前500m・徒歩圏1km・周辺2km）の住民の特徴・土地利用・用途地域・駅前の店の多さなどの統計を比べ、似ている駅ほど近い色で表示する地図です。">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
@@ -249,7 +249,7 @@ dialog[open] { display: flex; flex-direction: column; }
     <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 9l4-4 4 4"/></svg>
   </button>
   <div class="body">
-    <p>全国 <b class="num" id="nSt">9,051</b> 駅の周り（駅前 500m・徒歩圏 1km・周辺 2km）を <b class="num" id="nInd">42</b> の指標で比べ、<b style="color:var(--tx)">統計的に似ている駅ほど近い色</b>で表示しています。</p>
+    <p>全国 <b class="num" id="nSt">9,051</b> 駅の周り（駅前 500m・徒歩圏 1km・周辺 2km）を <b class="num" id="nInd">47</b> の指標で比べ、<b style="color:var(--tx)">統計的に似ている駅ほど近い色</b>で表示しています。</p>
     <div class="legend"><div class="hint">色が近い ＝ 駅の周りの統計の傾向が近い</div><div class="ramp"></div><div class="ends"><span>都市的</span><span>郊外</span><span>農山村</span></div></div>
     <label class="swrow"><input type="checkbox" id="nearT"><span class="sw"></span><span>2km 以内の駅も Top10 に含める</span></label>
     <div class="row">
@@ -304,11 +304,11 @@ const REPO = "https://github.com/sanskruthiya/municipal-similarity-map";
 const GROUP_COLORS = ["#6ea8ff", "#ff9f6e", "#7bd88f", "#ff7a8a", "#c79bff", "#5fd4d0", "#f2cf5b"];
 const LABEL_MINZOOM = 10;  // これより拡大したときだけ駅名を表示
 const EXAMPLES = ["柏", "柏の葉キャンパス", "吉祥寺", "新宿", "金沢", "鎌倉", "只見"];
-const RING_ORDER = ["", "r0", "r1", "r2"];
-const RING_NAME = { "": "駅・施設", r0: "駅前 0〜500m", r1: "徒歩圏 500m〜1km", r2: "周辺 1〜2km" };
+const RING_ORDER = ["r0", "r1", "r2", "a", ""];
+const RING_NAME = { "": "駅・施設（参考・類似度には使わない）", a: "駅の周り（1km・2km以内）", r0: "駅前 0〜500m", r1: "徒歩圏 500m〜1km", r2: "周辺 1〜2km" };
 const RING_PRE = { r0: "駅前500m以内で", r1: "500m〜1kmの徒歩圏で", r2: "1〜2kmの周辺で" };
 
-let S, IND, W, GROUPS, map, byId = {}, D_REF = 2, selected = null, cmp = null, markers = [], NEAR = false;
+let S, IND, W, NW, GROUPS, map, byId = {}, D_REF = 2, selected = null, cmp = null, markers = [], NEAR = false;
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const label = s => `${s.name}駅`;
@@ -346,13 +346,13 @@ Promise.all([
   // 表示順: 駅・施設 → 内側の輪 → 外側の輪
   IND.forEach((d, i) => d.i = i);
   GROUPS = S.meta.groups;
-  const gn = {}; IND.forEach(d => gn[d.group] = (gn[d.group] || 0) + 1);
-  W = IND.map(d => 1 / gn[d.group]);  // 距離計算での重み²（分野ごとに 1/√指標数 の二乗）
+  W = IND.map(d => d.w ** 2);  // 距離計算での重み²（参考の指標は 0）
+  NW = IND.filter(d => d.w > 0).length;
   S.st.forEach(s => byId[s.id] = s);
   const ds = S.st.flatMap(s => s.far.map(x => x[1])).sort((x, y) => x - y);
   D_REF = ds[Math.floor(ds.length * .99)];
   $("#nSt").textContent = S.st.length.toLocaleString();
-  $("#nInd").textContent = IND.length;
+  $("#nInd").textContent = NW;
   const nt = new URLSearchParams(location.search).get("near") === "1";
   NEAR = nt; $("#nearT").checked = nt;
   initMap(topo); buildDialogs(); renderEmpty();
@@ -500,7 +500,7 @@ function renderEmpty() {
   }).join("")}</div>
   <p class="note" style="margin-top:16px">駅を選ぶと、駅の周りの統計が似ている駅 Top${S.meta.k} と、どの指標が似ていてどこが違うのかを表示します。</p>`;
   $("#right").innerHTML = `<div class="sec-h"><h3>このマップの読み方</h3></div>
-  <div class="li"><span>色が近い</span><span class="r">${IND.length}指標の傾向が近い（色そのものは評価や順位ではありません）</span></div>
+  <div class="li"><span>色が近い</span><span class="r">${NW}指標の傾向が近い（色そのものは評価や順位ではありません）</span></div>
   <div class="li"><span>赤寄り／青寄り</span><span class="r">駅の周りが都市的／農山村的な傾向の目安</span></div>
   <div class="li"><span>点の大きさ</span><span class="r">乗降客数が多いほど大きい</span></div>
   <div class="li"><span>Top${S.meta.k}</span><span class="r">既定では 2km 以内の駅を除外（左上で切り替え）</span></div>
@@ -528,14 +528,21 @@ const PHRASE = {
   forest: ["森林・荒地が多い", "森林・荒地が少ない"],
   road: ["道路・鉄道の用地が多い", "道路・鉄道の用地が少ない"],
   other: ["公園・学校などの用地が多い", "公園・学校などの用地が少ない"],
+  retail: ["小売業で働く人が多い", "小売業で働く人が少ない"],
+  food: ["飲食店・宿泊施設で働く人が多い", "飲食店・宿泊施設で働く人が少ない"],
+  jobs_ratio_1km: ["1km以内に住む人に比べて働く人が多い", "1km以内は働く人より住む人が中心"],
+  zcom: ["商業系の用途地域が多い", "商業系の用途地域が少ない"],
+  zlowres: ["低層住居専用地域が多い", "低層住居専用地域が少ない"],
+  znone: ["用途地域の指定がない土地が多い", "用途地域の指定がない土地が少ない"],
+  zind_2km: ["2km以内に工業系の用途地域が多い", "2km以内の工業系の用途地域が少ない"],
 };
 const phr = (i, up) => (RING_PRE[IND[i].ring] || "") + PHRASE[base(IND[i].key)][up ? 0 : 1];
 const shortLabel = s => s.replace(/^.*?: /, "").replace(/[（(].*?[）)]/g, "");
-const ringLabel = d => (d.ring ? RING_NAME[d.ring] + " · " : "") + shortLabel(d.label);
+const ringLabel = d => (RING_PRE[d.ring] ? RING_NAME[d.ring] + " · " : "") + shortLabel(d.label);
 const quote = xs => xs.map(t => `「${t}」`).join("");
 const isImp = (o, i) => o.imp.includes(i);
 const IMP_NOTE = `（挙げた指標の一部は、統計が欠けているため、ほかの指標が似た駅の値から推定しています）`;
-const proseNote = () => `${IND.length}指標の数値を決まった文型で言い換えた要約です。観光や通勤などの移動目的は指標に含まれていません。似ている理由（因果関係）を示すものでもありません。`;
+const proseNote = () => `指標の数値を決まった文型で言い換えた要約です。観光や通勤などの移動目的そのものは指標に含まれていません。似ている理由（因果関係）を示すものでもありません。`;
 
 // 全駅の中央値からの偏差が大きい指標を、同じ分野から2つまでに絞って選ぶ
 function salient(s, n = 3, min = 1) {
@@ -572,7 +579,7 @@ function describePair(a, b, c, d2, byG, common, diff, rank) {
   if (cm.length) { t += `特に、どちらも${esc(quote(cm.map(x => phr(x.i, a.z[x.i] > 0))))}点が共通しています。`; cites.push(...cm.map(x => x.i)); }
   else t += `どちらも多くの指標が全国の駅の中央値に近いことが、似ている主な理由です。`;
   const kMax = byG.indexOf(Math.max(...byG)), kMin = byG.indexOf(Math.min(...byG));
-  t += `${IND.length}指標の差のうち、いちばん大きいのは「${esc(GROUPS[kMax])}」の分野（${pct(byG[kMax])}）で、いちばん小さいのは「${esc(GROUPS[kMin])}」の分野（${pct(byG[kMin])}）です。`;
+  t += `${NW}指標の差のうち、いちばん大きいのは「${esc(GROUPS[kMax])}」の分野（${pct(byG[kMax])}）で、いちばん小さいのは「${esc(GROUPS[kMin])}」の分野（${pct(byG[kMin])}）です。`;
   const parts = [];
   for (const o of [a, b]) {
     const xs = diff.slice(0, 3).filter(x => x.s / d2 >= .05 && (a.z[x.i] > b.z[x.i]) === (o === a));
@@ -615,7 +622,7 @@ function renderLeft(s) {
     </div>`;
   });
   h += `</div>` + (t ? `<div class="sec-h" style="margin-top:18px"><h3>この駅の特徴</h3><small>全駅の中央値との差が大きい指標</small></div><div class="traits">${t}</div>` : "");
-  h += `<p class="note" style="margin-top:12px">距離は${IND.length}指標の重み付きユークリッド距離（小さいほど似ている）。バーは全駅の Top${S.meta.k} 距離の99パーセンタイルを基準にした近さです。</p>`;
+  h += `<p class="note" style="margin-top:12px">距離は${NW}指標の重み付きユークリッド距離（小さいほど似ている）。バーは全駅の Top${S.meta.k} 距離の99パーセンタイルを基準にした近さです。</p>`;
   $("#left").innerHTML = h;
 }
 function setCmp(id, scroll) {
@@ -644,7 +651,7 @@ function renderRight(a) {
   const byG = GROUPS.map(g => IND.reduce((s, x, i) => s + (x.group === g ? c[i] : 0), 0) / d2);
   const gmax = Math.max(...byG);
   const common = IND.map((x, i) => ({ i, s: Math.sign(a.z[i]) === Math.sign(b.z[i]) ? Math.min(Math.abs(a.z[i]), Math.abs(b.z[i])) : 0 }))
-    .filter(x => x.s >= .5).sort((x, y) => y.s - x.s).slice(0, 5);
+    .filter(x => x.s >= .5 && IND[x.i].w > 0).sort((x, y) => y.s - x.s).slice(0, 5);
   const diff = IND.map((x, i) => ({ i, s: c[i] })).sort((x, y) => y.s - x.s).slice(0, 5);
   $("#right").innerHTML = `<div class="vs"><span class="who"><span class="sw" style="background:${a.col}"></span>${esc(a.name)}</span><span class="x">×</span>
     <span class="who"><span class="sw" style="background:${b.col}"></span>${esc(b.name)}</span>
@@ -657,7 +664,7 @@ function renderRight(a) {
     <div class="box"><h4>主な違い<span class="badge d">距離への寄与が大きい指標</span></h4>
       ${diff.map(x => `<div class="li"><span>${esc(ringLabel(IND[x.i]))}</span><span class="r num">${fmtI(x.i, a.raw[x.i])} / ${fmtI(x.i, b.raw[x.i])}　<b style="color:var(--warn)">${pct(c[x.i] / d2)}</b></span></div>`).join("")}
     </div>
-    <div class="box" style="grid-column:1/-1"><h4>分野別の差（距離²の内訳）<span class="note" style="margin-left:8px;font-weight:400">分野の重みは均等なので、長い分野ほど差が大きい</span></h4>
+    <div class="box" style="grid-column:1/-1"><h4>分野別の差（距離²の内訳）<span class="note" style="margin-left:8px;font-weight:400">重みは 住民の特徴 4・土地利用と用途地域 3・駅前の栄え方 3</span></h4>
       ${GROUPS.map((g, k) => `<div class="dom"><span>${esc(g)}</span><span class="tr"><i style="width:${byG[k] / gmax * 100}%;background:${GROUP_COLORS[k % 7]}"></i></span><span class="v num">${pct(byG[k])}</span></div>`).join("")}
     </div>
   </div>` + profileTable(a, b);
@@ -736,10 +743,22 @@ dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
 
 function buildDialogs() {
   const k = S.meta.k, nPax = S.st.filter(s => !isImp(s, 0)).length;
-  const byG = GROUPS.map(g => [g, IND.filter(d => d.group === g && (d.ring || "r0") === "r0")]);
+  const RS = { r0: "駅前", r1: "徒歩圏", r2: "周辺" };
+  const items = g => {  // 輪ごとに分かれた指標は 1 行にまとめ、どの輪で計算したかを添える
+    const m = new Map();
+    IND.filter(d => d.group === g).forEach(d => {
+      const k = RS[d.ring] ? shortLabel(d.label) : d.label;
+      m.set(k, [...(m.get(k) || []), RS[d.ring]].filter(Boolean));
+    });
+    return [...m].map(([k, rs]) => `<li>${esc(k)}${rs.length ? `（${rs.join("・")}）` : ""}</li>`).join("");
+  };
+  const box = (g, col) => `<div class="box"><h4 style="margin:0 0 6px;font-size:12px;display:flex;gap:6px;align-items:center"><span class="dot" style="background:${col}"></span>${esc(g)}</h4><ul>${items(g)}</ul></div>`;
+  const refG = [...new Set(IND.filter(d => d.ref).map(d => d.group))];
+  const blocks = Object.entries(S.meta.blocks).map(([b, o]) => `<h4 style="margin:14px 0 6px">${esc(b)}（重み ${Math.round(o.share * 100)}%）</h4>
+    <div class="indgrid">${o.groups.map(g => box(g, GROUP_COLORS[GROUPS.indexOf(g) % 7])).join("")}</div>`).join("");
   $("#secMethod").innerHTML = `
   <h3>何を「似ている」としているか</h3>
-  <p>駅ごとに、駅の周りの人口・世帯・土地利用と、駅そのものの規模を表す ${IND.length} の指標を並べたベクトルを作り、その間の距離が小さい駅を「統計的に似ている」とみなしています。駅の位置そのものは指標に含めていません。市区町村版とは別の指標セットで計算しています。</p>
+  <p>駅ごとに、駅の周りの住民の特徴、土地利用と用途地域、駅前の栄え方（店や飲食店の多さ）を表す ${NW} の指標を並べたベクトルを作り、その間の距離が小さい駅を「統計的に似ている」とみなしています。乗降客数・路線数・医療施設などの駅の規模を表す指標は、説明と比較のための参考として表示するだけで、距離の計算には使っていません。駅の位置そのものも指標に含めていません。市区町村版とは別の指標セットで計算しています。</p>
   <h3>駅圏の決め方</h3>
   <ol class="steps">
     <li><b>同じ名前の駅をまとめる</b> — 国土数値情報の駅グループコードが同じ駅（例: JR と東武の柏駅）を 1 駅にし、位置は各駅の中心、乗降客数は事業者ごとの値の合計にしています</li>
@@ -747,17 +766,25 @@ function buildDialogs() {
     <li><b>近い駅どうしの重なり</b> — 駅前 0〜500m だけは最寄り駅に割り当てて重ならないようにし、外側の 2 つの輪は重なりを許しています</li>
     <li><b>Top${k} から近い駅を除く</b> — 外側の輪が重なる駅どうしは似て当然なので、既定では 2km 以内の駅を Top${k} から除いています。左上の切り替えで含めることもできます</li>
   </ol>
+  <h3>駅前の栄え方と用途地域</h3>
+  <ul>
+    <li><b>栄え方</b> — 経済センサスの 500m メッシュから、小売業と飲食・宿泊業の従業者数を輪ごとに集計し、輪の面積で割った密度です。500m メッシュは駅前の輪より粗いので、メッシュの中では従業者が一様にいると仮定して輪に配分しています。大きなショッピングセンターも、入居している店の従業者として数に入ります</li>
+    <li><b>従業者数÷住民数</b> — 1km 以内で働く人と住む人の比です。働く場所が集まる駅か、住まいが中心の駅かの目安で、通勤の向きを直接表すものではありません</li>
+    <li><b>用途地域</b> — 都市計画で決められた土地の使い方（商業系・低層住居専用・工業系・指定なし）の割合です。実際に店があるかを表す栄え方の指標と組み合わせて、計画と実態の両方を見ています。もとの土地利用の「建物用地」には、住宅・店舗・工場の区別がありません</li>
+  </ul>
   <h3>計算の手順（市区町村版と同じ）</h3>
   <ol class="steps">
     <li><b>分布を整える</b> — 右に裾の長い指標は対数・平方根変換し、中央値と四分位範囲でロバスト標準化（±4でクリップ）</li>
     <li><b>欠損を補う</b> — 乗降客数がない駅や、輪の中の人口が少なく割合を計算できない駅は、ほかの指標が似た駅10件から補完（KNN 補完）。補完した値はプロファイルで * 印。乗降客数の公表値がある駅は ${nPax.toLocaleString()} 駅です</li>
-    <li><b>分野の重みをそろえる</b> — 指標数の多い分野が強く効かないよう、各指標に 1/√(分野の指標数) の重み</li>
+    <li><b>重みを決める</b> — 「住民の特徴」「土地利用・用途地域」「駅前の栄え方」の 3 つに 4:3:3 で重みを配分。その中では分野ごとに均等（外国人だけは他の半分）、分野の中では指標ごとに均等です</li>
     <li><b>距離と Top${k}</b> — この空間でのユークリッド距離が小さい順に Top${k} を表示</li>
     <li><b>色にする</b> — UMAP で3次元に圧縮し、OKLab 色空間に割り当て。駅前と徒歩圏の人口密度・徒歩圏の建物用地（＋）と農地・森林（−）の合計が高い方向が赤橙になるよう回転しています</li>
   </ol>
-  <h3>指標一覧（${IND.length}指標・${GROUPS.length}分野）</h3>
-  <p>人口・世帯・土地利用の 12 指標は、3 つの輪それぞれで計算しています（12 × 3 = 36）。</p>
-  <div class="indgrid">${byG.map(([g, ds], k) => `<div class="box"><h4 style="margin:0 0 6px;font-size:12px;display:flex;gap:6px;align-items:center"><span class="dot" style="background:${GROUP_COLORS[k % 7]}"></span>${esc(g)}</h4><ul>${ds.map(d => `<li>${esc(d.ring ? shortLabel(d.label) + "（3つの輪）" : d.label)}</li>`).join("")}</ul></div>`).join("")}</div>
+  <h3>指標一覧（類似度に使う ${NW} 指標・${GROUPS.length}分野）</h3>
+  <p>（）内は、その指標を計算した輪です。駅前＝0〜500m、徒歩圏＝500m〜1km、周辺＝1〜2km。</p>
+  ${blocks}
+  <h4 style="margin:14px 0 6px">参考（類似度には使わない ${IND.length - NW} 指標）</h4>
+  <div class="indgrid">${refG.map(g => box(g, "#8d96a8")).join("")}</div>
   <p class="note" style="margin-top:14px">ソースコードと再現手順: <a href="${REPO}" target="_blank" rel="noopener">GitHub</a></p>`;
 
   $("#secSrc").innerHTML = `
@@ -765,10 +792,12 @@ function buildDialogs() {
   <div class="tw"><table class="tbl"><tr><th>データ</th><th>使った内容</th></tr>
   <tr><td><a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2023.html" target="_blank" rel="noopener">国土数値情報 駅別乗降客数 S12（2023年）</a></td><td>駅の位置・路線・駅グループ、乗降客数（2022年）</td></tr>
   <tr><td><a href="https://www.e-stat.go.jp/gis" target="_blank" rel="noopener">令和2年国勢調査 250mメッシュ（e-Stat 統計GIS）</a></td><td>人口、年齢構成、外国人、世帯構成</td></tr>
-  <tr><td><a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-L03-b-2021.html" target="_blank" rel="noopener">国土数値情報 土地利用細分メッシュ L03-b（2021年、100m）</a></td><td>建物用地・農地・森林などの割合、人口密度の分母（河川・海を除く陸域）</td></tr>
+  <tr><td><a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-L03-b-2021.html" target="_blank" rel="noopener">国土数値情報 土地利用細分メッシュ L03-b（2021年、100m）</a></td><td>建物用地・農地・森林などの割合、人口密度・従業者密度の分母（河川・海を除く陸域）</td></tr>
+  <tr><td><a href="https://www.e-stat.go.jp/gis" target="_blank" rel="noopener">令和3年経済センサス-活動調査 500mメッシュ（e-Stat 統計GIS）</a></td><td>小売業・飲食サービス業・宿泊業と全産業の従業者数（2021年）</td></tr>
+  <tr><td><a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-A29-2019.html" target="_blank" rel="noopener">国土数値情報 用途地域 A29（2019年）</a></td><td>商業系・低層住居専用・工業系の用途地域と、指定がない土地の割合</td></tr>
   <tr><td><a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-P04-2020.html" target="_blank" rel="noopener">国土数値情報 医療機関 P04（2020年）</a></td><td>病院（2km以内）・診療所（1km以内）の数</td></tr>
   <tr><td><a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2024.html" target="_blank" rel="noopener">国土数値情報 行政区域 N03（2024年）</a></td><td>背景の市区町村界</td></tr></table></div>
-  <p class="note">「国土数値情報（駅別乗降客数・土地利用細分メッシュ・医療機関・行政区域）」（国土交通省）および政府統計の総合窓口（e-Stat）の統計データ（令和2年国勢調査ほか）を加工して作成しています。各データの利用規約に従い、出典を記載しています。</p>
+  <p class="note">「国土数値情報（駅別乗降客数・土地利用細分メッシュ・用途地域・医療機関・行政区域）」（国土交通省）および政府統計の総合窓口（e-Stat）の統計データ（令和2年国勢調査、令和3年経済センサス-活動調査）を加工して作成しています。各データの利用規約に従い、出典を記載しています。</p>
   <h3>ソフトウェア・フォント</h3>
   <div class="tw"><table class="tbl"><tr><th>名前</th><th>用途</th><th>ライセンス</th></tr>
   <tr><td><a href="https://maplibre.org/" target="_blank" rel="noopener">MapLibre GL JS</a> 4.7.1</td><td>地図の描画</td><td>BSD-3-Clause</td></tr>
@@ -780,10 +809,12 @@ function buildDialogs() {
   <h3>注意・限界</h3>
   <ul>
     <li>色や Top${k} は駅の周りの統計指標の近さを表すもので、駅や地域の良し悪しではありません。</li>
-    <li><b>観光地かどうか、通勤の目的地か出発地（ベッドタウン）かといった移動目的は指標に含まれていません。</b>たとえば観光地の駅には、人口や土地利用が近い地方の駅が並びます。</li>
-    <li>所得・産業・商業などは駅単位の統計がないため含めていません。駅前の商店街の有無は、建物用地や人口密度から間接的にしか表れません。</li>
+    <li><b>観光地かどうか、通勤の目的地か出発地（ベッドタウン）かといった移動目的そのものは指標に含まれていません。</b>飲食・宿泊業の従業者密度や、従業者数÷住民数が間接的な目安になるだけです。</li>
+    <li>店や飲食店の多さは、経済センサスの 500m メッシュを輪に配分した値なので、駅前 0〜500m の値はおおよそです。経済センサスは 2021 年（コロナ禍）の調査です。所得は駅単位の統計がないため含めていません。</li>
+    <li>用途地域は都市計画上の指定で、実際の使われ方とは一致しないことがあります（商業地域に建つマンションなど）。都市計画区域の外や用途地域のない土地は、欠損ではなく「指定なし」として数えています。</li>
+    <li>乗降客数・路線数・医療施設は参考として表示しているだけで、似ている度合いの計算には使っていません。</li>
     <li>人口はメッシュの中心が輪に入るかどうかで数えるため、駅前 500m のような小さな輪では誤差が出ます。人口が 100 人未満の輪では割合を計算せず、補完しています。</li>
-    <li>乗降客数のない駅（事業者が公表していない駅など）は推定値です。年次はデータによって異なります（人口 2020年、土地利用 2021年、乗降客数 2022年）。</li>
+    <li>乗降客数のない駅（事業者が公表していない駅など）は推定値です。年次はデータによって異なります（人口 2020年、土地利用 2021年、事業所の従業者 2021年、用途地域 2019年、乗降客数 2022年）。</li>
   </ul>`;
 }
 </script>
