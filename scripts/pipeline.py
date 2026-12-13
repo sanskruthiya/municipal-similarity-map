@@ -52,7 +52,9 @@ def build_space(raw, meta, excluded=(), weighting="domain", imputer="knn", keys=
     mask = Z.isna()
     imp = KNNImputer(n_neighbors=10, weights="distance") if imputer == "knn" else SimpleImputer(strategy="median")
     Z = pd.DataFrame(imp.fit_transform(Z), index=Z.index, columns=Z.columns)
-    if weighting == "domain":
+    if isinstance(weighting, pd.Series):
+        w = weighting.reindex(cols)
+    elif weighting == "domain":
         groups = pd.Series({m["key"]: m["group"] for m in meta})
         w = 1 / np.sqrt(groups.map(groups.value_counts()))
     else:

@@ -3,7 +3,6 @@ import importlib.util, json, os
 import numpy as np
 import pandas as pd
 import umap
-from pipeline import build_space
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROC = os.path.join(HERE, "..", "data", "processed")
@@ -22,11 +21,11 @@ sim = load_module("station_similarity", "14_station_similarity.py")
 URBAN_PROXY = {"r0_density": 1, "r1_density": 1, "r1_building": 1, "r1_forest": -1, "r1_agri": -1}
 
 if __name__ == "__main__":
-    st = pd.read_csv(os.path.join(PROC, "station_features.csv"), dtype={"id": str, "muni_code": str}).set_index("id")
+    st = sim.load()
     nb = pd.read_csv(os.path.join(PROC, "station_neighbors.csv"), dtype={"id": str, "nb": str})
     M = sim.meta()
     keys = [m["key"] for m in M]
-    Xw, Z, mask = build_space(st[keys], M)
+    Xw, Z, mask = sim.space(st, M)
     X = Xw.to_numpy()
 
     E = umap.UMAP(n_components=3, n_neighbors=20, min_dist=0.3, random_state=SEED).fit_transform(X)
@@ -40,7 +39,7 @@ if __name__ == "__main__":
 
     pos = {c: i for i, c in enumerate(Xw.index)}
     nbs = {v: g.sort_values("rank") for v, g in nb.groupby("variant")}
-    lists = {v: g.groupby("id")[["nb", "dist"]].apply(lambda d: [[pos[n], round(float(x), 3)] for n, x in zip(d.nb, d.dist)]).to_dict()
+    lists = {v: g.groupby("id")[["nb", "dist"]].apply(lambda d: [[pos[n], round(float(x), 4)] for n, x in zip(d.nb, d.dist)]).to_dict()
              for v, g in nbs.items()}
 
     def r(v, nd=4):
@@ -60,9 +59,10 @@ if __name__ == "__main__":
             # （画面側で far と合わせて距離順に並べ直すと、除外しない Top10 になる）
             "far": lists["far"][c], "near": [x for x in lists["all"][c] if x[0] not in {y[0] for y in lists["far"][c]}],
         })
-    groups = list(dict.fromkeys(m["group"] for m in M))
-    out = {"meta": {"indicators": M, "groups": groups, "rings": sim.RINGS, "k": K, "excl_km": sim.EXCL_KM,
-},
+    groups = list(dict.fromkeys(m["group"] for m in M if not m.get("ref")))
+    blocks = {b: {"share": sh, "groups": list(g)} for b, (sh, g) in sim.BLOCKS.items()}
+    out = {"meta": {"indicators": M, "groups": groups, "blocks": blocks, "rings": {**sim.RINGS, "a": sim.AREA_LABEL},
+                    "k": K, "excl_km": sim.EXCL_KM},
            "st": recs}
     json.dump(out, open(os.path.join(WEB, "stations.json"), "w"), ensure_ascii=False, separators=(",", ":"))
     print("stations.json", round(os.path.getsize(os.path.join(WEB, "stations.json")) / 1e6, 2), "MB")
