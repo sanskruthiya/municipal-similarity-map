@@ -155,7 +155,8 @@ if __name__ == "__main__":
     out["r1_zcom"] = z["com"]["r1"] / cells["r1"]
     out["r1_zlowres"] = z["lowres"]["r1"] / cells["r1"]
     out["r2_zlowres"] = z["lowres"]["r2"] / cells["r2"]
-    out["zind_2km"] = z["ind"].where(cells.notna()).sum(1) / cells.sum(1, min_count=1)
+    cov2, cells2 = z["cov"].sum(1), z["cells"].sum(1)  # 2km 以内をまとめて、データのあるセルが半分未満なら欠損
+    out["zind_2km"] = z["ind"].sum(1) / cov2.where((cov2 > 0) & (cov2 >= 0.5 * cells2))
     out["r2_znone"] = 1 - z["zoned"]["r2"] / cells["r2"]
     out.to_csv(OUT)
     print(out.describe().T.round(3).to_string())
