@@ -137,7 +137,6 @@ html[data-sheet="full"] .maplibregl-ctrl-bottom-right, html[data-sheet="full"] .
 .lead { margin: 0 0 14px; font-size: 13px; line-height: 1.75; color: var(--tx); }
 .prose { margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--line); border-left: 3px solid var(--line2); border-radius: 10px; background: rgba(255,255,255,.025); }
 .prose p { margin: 0; font-size: 13px; line-height: 1.8; }
-.prose .pn { margin-top: 6px; font-size: 11px; line-height: 1.5; color: var(--mut); }
 
 .vs { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
 .vs .who { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; }
@@ -316,7 +315,7 @@ const label = s => `${s.name}駅`;
 const where = s => s.muni && s.muni.startsWith(s.pref) ? s.muni : `${s.pref} ${s.muni || ""}`;
 const pct = (v, d = 0) => (v * 100).toFixed(d) + "%";
 const base = k => k.replace(/^r\d_/, "");
-const lines = s => s.lines.split("・").map(x => x.replace(/^\d+号線(?=.)/, ""));  // 「4号線丸ノ内線」→「丸ノ内線」
+const lines = s => s.lines.split("・");
 const INT_KEYS = ["pax", "n_lines", "stations_2km", "hospitals_2km", "clinics_1km"];
 // 割合は %、件数は整数で表示する
 function fmtI(i, v) {
@@ -433,7 +432,7 @@ function initMap(topo) {
       map.getCanvas().style.cursor = "pointer";
       if (hov !== s.id) { if (hov) map.setFeatureState({ source: "st", id: hov }, { hov: false }); hov = s.id; map.setFeatureState({ source: "st", id: hov }, { hov: true }); }
       tip.style.display = "flex"; tip.style.left = (e.originalEvent.clientX + 14) + "px"; tip.style.top = (e.originalEvent.clientY + 14) + "px";
-      tip.innerHTML = `<span style="display:flex;align-items:center;gap:8px"><span class="dot" style="background:${s.col}"></span>${esc(label(s))}</span><span style="color:var(--mut);font-size:11px;margin-left:18px">${esc(where(s))} · ${esc(lines(s).slice(0, 3).join("・"))}${lines(s).length > 3 ? " ほか" : ""}</span>`;
+      tip.innerHTML = `<span style="display:flex;align-items:center;gap:8px"><span class="dot" style="background:${s.col}"></span>${esc(label(s))}</span><span style="color:var(--mut);font-size:11px;margin-left:18px">${esc(where(s))} · ${esc(lines(s)[0])}${lines(s).length > 1 ? " など" : ""}</span>`;
     });
     map.on("mouseleave", "dots", () => { tip.style.display = "none"; map.getCanvas().style.cursor = ""; if (hov) map.setFeatureState({ source: "st", id: hov }, { hov: false }); hov = null; });
     map.on("click", "dots", e => select(e.features[0].properties.id, { fly: false }));
@@ -560,7 +559,6 @@ const ringLabel = d => (RING_PRE[d.ring] ? RING_NAME[d.ring] + " · " : "") + sh
 const quote = xs => xs.map(t => `「${t}」`).join("");
 const isImp = (o, i) => o.imp.includes(i);
 const IMP_NOTE = `（挙げた指標の一部は、統計が欠けているため、ほかの指標が似た駅の値から推定しています）`;
-const proseNote = () => `指標の数値を決まった文型で言い換えた要約です。観光や通勤などの移動目的そのものは指標に含まれていません。似ている理由（因果関係）を示すものでもありません。`;
 
 // 全駅の中央値からの偏差が大きい指標を、同じ分野から2つまでに絞って選ぶ
 function salient(s, n = 3, min = 1) {
@@ -608,7 +606,7 @@ function describePair(a, b, c, d2, byG, common, diff, rank) {
   return t;
 }
 function prose(text, col) {
-  return `<div class="prose" style="border-left-color:${col}"><p>${text}</p><p class="pn">${proseNote()}</p></div>`;
+  return `<div class="prose" style="border-left-color:${col}"><p>${text}</p></div>`;
 }
 
 function renderSelected() {
@@ -616,7 +614,7 @@ function renderSelected() {
   const nl = lines(s).length;
   $("#ttl").innerHTML = `<span class="big" style="background:${s.col}"></span>
     <div style="min-width:0"><h2>${esc(label(s))}</h2>
-    <div class="sub">${esc(where(s))} · ${esc(lines(s).slice(0, 3).join("・"))}${nl > 3 ? ` ほか${nl - 3}路線` : ""}${s.raw[0] != null && !isImp(s, 0) ? ` · 乗降客数 ${fmt(s.raw[0])}人/日` : ""}</div></div>
+    <div class="sub">${esc(where(s))} · ${esc(lines(s).slice(0, 3).join("・"))}${nl > 3 ? ` など${nl}路線` : ""}${s.raw[0] != null && !isImp(s, 0) ? ` · 乗降客数 ${fmt(s.raw[0])}人/日` : ""}</div></div>
     <button class="icon-btn" data-clear aria-label="選択を解除" title="選択を解除"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 2l8 8M10 2l-8 8"/></svg></button>`;
   renderLeft(s); renderRight(s);
 }
@@ -632,7 +630,7 @@ function renderLeft(s) {
     const w = Math.max(.04, 1 - n.d / D_REF);
     h += `<div class="card${n.id === cmp ? " on" : ""}" data-code="${n.id}" role="button" tabindex="0" aria-label="${i + 1}位 ${esc(label(b))}">
       <div class="rk num">${i + 1}</div>
-      <div class="nm"><span class="dot" style="background:${b.col}"></span><span>${esc(b.name)}<small style="color:var(--mut);font-weight:400;margin-left:6px">${esc(lines(b)[0])}${lines(b).length > 1 ? " ほか" : ""}</small></span></div>
+      <div class="nm"><span class="dot" style="background:${b.col}"></span><span>${esc(b.name)}<small style="color:var(--mut);font-weight:400;margin-left:6px">${esc(lines(b)[0])}${lines(b).length > 1 ? " など" : ""}</small></span></div>
       <button class="icon-btn go" data-go="${n.id}" title="${esc(label(b))}を選択" aria-label="${esc(label(b))}を選択">
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 3h6v6M11 3L3 11"/></svg></button>
       <div class="meta num"><span>${esc(where(b))}</span><span>距離 ${n.d.toFixed(2)}</span><span>${dist < 10 ? dist.toFixed(1) : Math.round(dist).toLocaleString()} km</span></div>
@@ -720,7 +718,7 @@ function renderSugg() {
   const open = q.value.trim() !== "";
   sugg.classList.toggle("open", open); q.setAttribute("aria-expanded", open);
   if (!open) return;
-  sugg.innerHTML = hits.length ? hits.map((s, i) => `<button role="option" tabindex="-1" aria-selected="${i === hi}" data-code="${s.id}"><span class="dot" style="background:${s.col}"></span>${esc(s.name)}<span class="pref">${esc(where(s))} · ${esc(lines(s)[0])}</span></button>`).join("")
+  sugg.innerHTML = hits.length ? hits.map((s, i) => `<button role="option" tabindex="-1" aria-selected="${i === hi}" data-code="${s.id}"><span class="dot" style="background:${s.col}"></span>${esc(s.name)}<span class="pref">${esc(where(s))} · ${esc(lines(s)[0])}${lines(s).length > 1 ? " など" : ""}</span></button>`).join("")
     : `<div class="empty">該当する駅がありません</div>`;
 }
 q.addEventListener("input", () => { hits = search(q.value); hi = 0; renderSugg(); });
