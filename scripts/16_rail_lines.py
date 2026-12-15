@@ -13,6 +13,7 @@ OUT = os.path.join(HERE, "..", "web", "data", "rail.json")
 KIND = {1: 1, 2: 2}
 
 if not os.path.exists(ZIP):
+    os.makedirs(os.path.dirname(ZIP), exist_ok=True)
     urllib.request.urlretrieve(URL, ZIP)
 g = gpd.read_file(SRC, encoding="utf-8").to_crs(4326)
 g["k"] = g["N02_002"].astype(int).map(KIND).fillna(3).astype(int)
