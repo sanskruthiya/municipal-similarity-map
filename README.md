@@ -155,6 +155,7 @@ npx mapshaper data/geo/muni_simplified.geojson -simplify 25% keep-shapes -o form
 - ブロックの中では分野ごとに均等（外国人だけは半分）、分野の中では指標ごとに均等に重みを配る（`14_station_similarity.py` の `BLOCKS`）。KNN 補完の補完元の駅は、重みのある指標だけで選ぶ
 - 栄え方は令和3年経済センサス-活動調査の 500m メッシュ（e-Stat 統計GIS `T001163`、産業中分類別の従業者数）。1 メッシュを 100m 間隔の 25 点に等分し、メッシュ内で一様と仮定して輪に配分する。ショッピングセンターは入居店の従業者として数に入る
 - 用途地域は国土数値情報 A29-19（2019年）。土地利用 100m メッシュの陸域セルの中心が入る用途地域で集計し、用途地域がないセルは欠損ではなく「指定なし」とする。ただし A29 にデータがない市区町村（大阪市・豊島区・姫路市・那覇市など。提供不可・未収集）のセルは分母からも外し、データのあるセルが輪の半分未満なら欠損として KNN で補完する。計画上の指定なので、実際の使われ方とは一致しないことがある
+- 拡大時（ズーム 8 以上）に重ねる鉄道路線は国土数値情報 N02-23（鉄道）。同じ事業者・路線の区間をつなげて簡略化した表示用で、類似度の計算には使わない
 - 経済センサスのメッシュは、該当する事業所がない一部の 1 次メッシュでファイルがない（取得時に 404）
 
 - 駅前 0〜500m だけは最寄り駅に割り当て、外側の輪は重なりを許す
@@ -169,6 +170,7 @@ python3 scripts/13_station_features.py   # 駅圏の指標 → data/processed/st
 python3 scripts/13b_station_commerce.py  # 栄え方・用途地域の指標 → data/processed/station_commerce.csv
 python3 scripts/14_station_similarity.py # Top10（2km 以内を除く／除かない）
 python3 scripts/15_station_embed.py      # UMAP → OKLab 色、web/data/stations.json
+python3 scripts/16_rail_lines.py         # 拡大時に表示する鉄道路線（N02-23）、web/data/rail.json
 ```
 
 ## 今後
