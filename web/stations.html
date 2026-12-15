@@ -315,7 +315,7 @@ const label = s => `${s.name}駅`;
 const where = s => s.muni && s.muni.startsWith(s.pref) ? s.muni : `${s.pref} ${s.muni || ""}`;
 const pct = (v, d = 0) => (v * 100).toFixed(d) + "%";
 const base = k => k.replace(/^r\d_/, "");
-const lines = s => s.lines.split("・");
+const lines = s => s.lines.split("|");
 const INT_KEYS = ["pax", "n_lines", "stations_2km", "hospitals_2km", "clinics_1km"];
 // 割合は %、件数は整数で表示する
 function fmtI(i, v) {

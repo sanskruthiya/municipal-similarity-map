@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 from sklearn.neighbors import BallTree
 
-from rail_names import name_map
+from rail_names import SEP, name_map
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RAW = os.path.join(HERE, "..", "data", "raw")
@@ -40,7 +40,7 @@ def load_stations():
     st = pd.DataFrame({
         "name": g["S12_001"].agg(lambda x: x.value_counts().index[0]),
         "operators": g["S12_002"].agg(lambda x: "・".join(dict.fromkeys(x))),
-        "lines": g[["S12_002", "S12_003"]].apply(lambda d: "・".join(dict.fromkeys(names[k] for k in zip(d.S12_002, d.S12_003)))),
+        "lines": g[["S12_002", "S12_003"]].apply(lambda d: SEP.join(dict.fromkeys(names[k] for k in zip(d.S12_002, d.S12_003)))),
         "n_lines": g["S12_003"].nunique(),
         "shinkansen": g["S12_005"].agg(lambda x: int((x == 1).any())),
         "pax": g["pax"].agg(lambda x: x.sum() if x.notna().any() else np.nan).fillna(g["pax_dup"].max()),
