@@ -2,11 +2,22 @@
 区間で呼び名が変わる路線（東北本線の宇都宮線区間など）は切り分けず、路線全体の名前のままにする。"""
 import os
 import re
+import urllib.request
 
 import geopandas as gpd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KSJ = os.path.join(HERE, "..", "data", "raw", "ksj")
+N02_ZIP = os.path.join(KSJ, "N02-23_GML.zip")
+N02_URL = "https://nlftp.mlit.go.jp/ksj/gml/data/N02/N02-23/N02-23_GML.zip"
+SEP = "|"  # 駅の路線を並べるときの区切り（路線名に「・」を含むものがあるため）
+
+
+def n02_zip():
+    if not os.path.exists(N02_ZIP):
+        os.makedirs(KSJ, exist_ok=True)
+        urllib.request.urlretrieve(N02_URL, N02_ZIP)
+    return N02_ZIP
 
 # 路線全体が一般にこの名前で呼ばれるもの（事業者, 正式名）→ 表示名。事業者の略称は付けない
 ALIAS = {
@@ -109,7 +120,7 @@ def name_map():
     """S12-23（駅）と N02-23（鉄道）の両方に出てくる路線をまとめて名前を決める。"""
     s = gpd.read_file(f"zip://{KSJ}/S12-23_GML.zip!UTF-8/S12-23_NumberOfPassengers.shp",
                       encoding="utf-8", ignore_geometry=True)
-    r = gpd.read_file(f"zip://{KSJ}/N02-23_GML.zip!UTF-8/N02-23_RailroadSection.shp",
+    r = gpd.read_file(f"zip://{n02_zip()}!UTF-8/N02-23_RailroadSection.shp",
                       encoding="utf-8", ignore_geometry=True)
     pairs = list(zip(s.S12_002, s.S12_003)) + list(zip(r.N02_004, r.N02_003))
     return build(pairs)

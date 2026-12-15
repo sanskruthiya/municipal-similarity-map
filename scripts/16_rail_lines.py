@@ -2,23 +2,17 @@
 同じ事業者・路線の区間をつなげて簡略化し、座標は小数 4 桁（約 10m）に丸める。
 路線名は rail_names.py で一般的な呼び名にする。
 k: 1 新幹線、2 JR の在来線、3 それ以外（公営・民営・第三セクター）。"""
-import json, os, urllib.request
+import json, os
 import geopandas as gpd
 from shapely.ops import linemerge, unary_union
 
-from rail_names import name_map
+from rail_names import n02_zip, name_map
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ZIP = os.path.join(HERE, "..", "data", "raw", "ksj", "N02-23_GML.zip")
-URL = "https://nlftp.mlit.go.jp/ksj/gml/data/N02/N02-23/N02-23_GML.zip"
-SRC = f"zip://{ZIP}!UTF-8/N02-23_RailroadSection.shp"
 OUT = os.path.join(HERE, "..", "web", "data", "rail.json")
 KIND = {1: 1, 2: 2}
 
-if not os.path.exists(ZIP):
-    os.makedirs(os.path.dirname(ZIP), exist_ok=True)
-    urllib.request.urlretrieve(URL, ZIP)
-g = gpd.read_file(SRC, encoding="utf-8").to_crs(4326)
+g = gpd.read_file(f"zip://{n02_zip()}!UTF-8/N02-23_RailroadSection.shp", encoding="utf-8").to_crs(4326)
 g["k"] = g["N02_002"].astype(int).map(KIND).fillna(3).astype(int)
 names = name_map()
 feats = []
